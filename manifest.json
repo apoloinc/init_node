@@ -22,6 +22,19 @@
       "apolo-rag",
       "apolo-knowledge-data",
       "apolo-skill-standard"
+    ],
+    "factory": [
+      "apolo-scraper",
+      "apolo-knowledge-data",
+      "korax",
+      "apolo-skill-standard"
+    ],
+    "all-in-one": [
+      "apolo-scraper",
+      "apolo-knowledge-data",
+      "korax",
+      "apolo-skill-standard",
+      "apolo-rag"
     ]
   },
   "modules": {
