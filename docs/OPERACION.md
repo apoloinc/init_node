@@ -49,27 +49,14 @@ python node.py check-peers --topology examples/topology.json
 
 Se comprueba ida/vuelta de un token aleatorio mediante SSH. Zephyrus coordina los enlaces; los alias `deb` y `hadron` pertenecen a su configuración local. No se necesita conexión directa entre los remotos. Se verificó que Hadron no alcanza la dirección LAN de deb. No se desactiva la verificación de claves de host.
 
-## Piloto repetible de 25 avisos
+## Ejecución de ciclo remoto y simulación continua
 
-Usar un nombre de ejecución nuevo cada vez. Estos comandos PowerShell parten de `init_node` en Zephyrus y de nodos remotos en `~/apolo-node`.
+Usar un `--run-id` / `--simulation-id` nuevo cada vez. Para procesar un feed real o sintético desde `deb` hacia `hadron` y validar su consumo en RAG local, usar `scripts/remote_pipeline.py` (ver [REMOTE_PIPELINE.md](REMOTE_PIPELINE.md)) o la simulación acotada de 5 ciclos `scripts/simulate_continuous.py` (ver [CONTINUOUS_SIMULATION.md](CONTINUOUS_SIMULATION.md)):
 
 ```powershell
-$py = './node_workspace/repos/apolo-knowledge-data/.venv/Scripts/python.exe'
-& $py scripts/pilot.py prepare --run node_workspace/runs/pilot25-nuevo
-ssh hadron 'mkdir -p ~/apolo-node/runs/pilot25-nuevo'
-scp node_workspace/runs/pilot25-nuevo/exchange/jobs.jsonl hadron:~/apolo-node/runs/pilot25-nuevo/jobs.jsonl
-ssh hadron 'python3 ~/apolo-node/repos/korax/apolo.py --base-url http://127.0.0.1:8080/v1 --model apolo-extractor --no-pet batch --input ~/apolo-node/runs/pilot25-nuevo/jobs.jsonl --output ~/apolo-node/runs/pilot25-nuevo/results.jsonl'
-scp hadron:~/apolo-node/runs/pilot25-nuevo/results.jsonl node_workspace/runs/pilot25-nuevo/exchange/results.jsonl
-& $py scripts/pilot.py import --run node_workspace/runs/pilot25-nuevo
-ssh deb 'mkdir -p ~/apolo-node/runs/pilot25-nuevo'
-scp -r node_workspace/runs/pilot25-nuevo/enriched deb:~/apolo-node/runs/pilot25-nuevo/
-scp scripts/check_rag.py deb:~/init_node/check_rag.py
-ssh deb '~/apolo-node/repos/apolo-rag/.venv/bin/python ~/init_node/check_rag.py --root ~/apolo-node --enriched ~/apolo-node/runs/pilot25-nuevo/enriched'
+python scripts/remote_pipeline.py --root node_workspace/workstation --collector deb --feed /ruta/al/feed.jsonl --inference hadron --inference-root '~/apolo-node' --run-id run-nuevo
+python scripts/simulate_continuous.py --root node_workspace/workstation --simulation-id sim-nuevo --interval-seconds 1
 ```
-
-Linux coordinador usa `node_workspace/repos/apolo-knowledge-data/.venv/bin/python`; los demás comandos SSH son equivalentes. Ajustar usuario y raíz remota al instalar en otros equipos. Los scripts rechazan reutilizar las salidas del piloto.
-
-Aceptación: 25 IDs de entrada únicos, exactamente los mismos 25 IDs de salida, todos `ok`, cero fallos de evidencia al importar y conteos RAG de Python=25 y SQL=25. No basta contar líneas.
 
 ## Servicios probados y arranque manual
 
@@ -84,7 +71,7 @@ unset APOLO_SETUP_MODE
 ~/apolo-node/repos/apolo-rag/.venv/bin/python -m uvicorn apolo_rag.api.main:app --host 127.0.0.1 --port 18000
 ```
 
-Consultar `/health` y `/ready`. Desde Zephyrus: `ssh -N -L 127.0.0.1:18080:127.0.0.1:18000 deb`, luego `http://127.0.0.1:18080/ready`. `/ready` valida la API/base de conversaciones; `scripts/check_rag.py` valida adicionalmente el consumo real del piloto.
+Consultar `/health` y `/ready`. Desde Zephyrus: `ssh -N -L 127.0.0.1:18080:127.0.0.1:18000 deb`, luego `http://127.0.0.1:18080/ready`. `/ready` valida la API/base de conversaciones; `scripts/remote_pipeline.py` y `scripts/simulate_continuous.py --check-only` validan adicionalmente el consumo real del enriquecido en RAG.
 
 Hadron reutilizó el binario existente `~/worker/runtime/b10517/llama-b10517/llama-server` y el modelo `~/worker/models/apolo-korax-qwen3.5-4b-lora-r08-v0.1.0-Q4_K_M.gguf`. Arranque compatible probado:
 
