@@ -332,7 +332,6 @@ def cmd_init(args: argparse.Namespace) -> int:
 
         module_names = profiles[args.profile]
         modules_spec = manifest.get("modules", {})
-        validate_manifest(manifest)
         synced_modules: Dict[str, Any] = {}
         install_results: Dict[str, Any] = {}
 
@@ -799,11 +798,6 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         help="HTTP health URL to check (can be specified multiple times).",
     )
-    p_doc.add_argument(
-        "--json",
-        action="store_true",
-        help="Emit JSON output to stdout (default behavior).",
-    )
     p_doc.set_defaults(func=cmd_doctor)
 
     # check-peers
@@ -824,11 +818,6 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=5,
         help="SSH connection timeout in seconds (default: 5).",
-    )
-    p_peers.add_argument(
-        "--json",
-        action="store_true",
-        help="Emit JSON output to stdout (default behavior).",
     )
     p_peers.set_defaults(func=cmd_check_peers)
 
