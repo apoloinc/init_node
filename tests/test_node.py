@@ -522,6 +522,13 @@ class TestPeerInterconnection(unittest.TestCase):
             self.assertIn("hadron", called_peers)
             self.assertNotIn("zephyrus", called_peers)
 
+    def test_build_parser_accepts_custom_manifest_profile_without_reading_default_manifest(self):
+        with patch("node.load_manifest", side_effect=AssertionError("build_parser must not read default manifest")):
+            parser = node.build_parser()
+        parsed = parser.parse_args(["init", "--manifest", "custom.json", "--profile", "brand_new_profile", "--root", "./ws"])
+        self.assertEqual(parsed.profile, "brand_new_profile")
+        self.assertEqual(parsed.manifest, "custom.json")
+
 
 if __name__ == "__main__":
     unittest.main()

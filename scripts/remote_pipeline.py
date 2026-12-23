@@ -58,6 +58,8 @@ def run(argv: list[str] | None = None) -> int:
     parser.add_argument("--feed", required=True, help="JSONL feed path on collector")
     parser.add_argument("--inference", default="hadron", help="SSH alias reachable from this workstation")
     parser.add_argument("--inference-root", default="~/apolo-node", help="Absolute remote node root or ~/path")
+    parser.add_argument("--base-url", default="http://127.0.0.1:8080/v1", help="Inference OpenAI-compatible base URL on inference node")
+    parser.add_argument("--model", default="apolo-extractor", help="Inference model alias on inference node")
     parser.add_argument("--run-id", required=True, help="New isolated run name (letters, numbers, dot, dash, underscore)")
     parser.add_argument("--synthetic", action="store_true", help="Mark feed as synthetic in the run report")
     args = parser.parse_args(argv)
@@ -66,6 +68,8 @@ def run(argv: list[str] | None = None) -> int:
     for host in (args.collector, args.inference):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", host):
             parser.error(f"unsafe SSH alias: {host}")
+    if not args.feed or args.feed.startswith("-") or any(c in args.feed for c in "\r\n\x00"):
+        parser.error("--feed must be a valid non-empty path without leading '-' or control characters")
     if not (args.inference_root.startswith("~/") or PurePosixPath(args.inference_root).is_absolute()):
         parser.error("--inference-root must be absolute or start with ~/ ")
     root_parts = args.inference_root.removeprefix("~/").split("/") if args.inference_root.startswith("~/") else PurePosixPath(args.inference_root).parts[1:]
@@ -110,7 +114,7 @@ def run(argv: list[str] | None = None) -> int:
 
     try:
         raw = run_dir / "feed.jsonl"
-        command("fetch_feed", ["scp", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", f"{args.collector}:{shlex.quote(args.feed)}", str(raw)])
+        command("fetch_feed", ["scp", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", f"{args.collector}:{args.feed}", str(raw)])
         report["feed_sha256"] = hashlib.sha256(raw.read_bytes()).hexdigest()
         records = [json.loads(line) for line in raw.read_text(encoding="utf-8").splitlines()]
         if not records or any(not isinstance(x, dict) or not x.get("job_id") or not x.get("title") or not x.get("description_text") for x in records):
@@ -133,7 +137,7 @@ def run(argv: list[str] | None = None) -> int:
         remote_run = f"{remote_root}/runs/{args.run_id}"
         command("remote_prepare", ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", args.inference, f"mkdir -p {shlex.quote(remote_root + '/runs')} && mkdir {shlex.quote(remote_run)}"])
         command("send_jobs", ["scp", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", str(exchange / "jobs.jsonl"), f"{args.inference}:{remote_run}/jobs.jsonl"])
-        remote_cmd = "python3 " + " ".join(map(shlex.quote, [f"{remote_root}/repos/korax/apolo.py", "--base-url", "http://127.0.0.1:8080/v1", "--model", "apolo-extractor", "--no-pet", "batch", "--input", f"{remote_run}/jobs.jsonl", "--output", f"{remote_run}/results.jsonl"]))
+        remote_cmd = "python3 " + " ".join(map(shlex.quote, [f"{remote_root}/repos/korax/apolo.py", "--base-url", args.base_url, "--model", args.model, "--no-pet", "batch", "--input", f"{remote_run}/jobs.jsonl", "--output", f"{remote_run}/results.jsonl"]))
         command("infer", ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", args.inference, remote_cmd])
         received = exchange / "results.jsonl"
         command("fetch_results", ["scp", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", f"{args.inference}:{remote_run}/results.jsonl", str(received)])

@@ -107,6 +107,35 @@ class RemotePipelineValidationTests(unittest.TestCase):
             self.assertEqual(json.loads(output.getvalue())["status"], "complete")
             self.assertFalse((repos / "korax").exists())
 
+    def test_fetch_feed_passes_double_dash_without_extra_shell_quotes_and_rejects_leading_dash(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    run(["--root", str(root), "--feed", "-oProxyCommand=evil", "--run-id", "bad-feed"])
+
+            repos = root / "repos"
+            knowledge = repos / "apolo-knowledge-data"
+            rag = repos / "apolo-rag"
+            bindir = "Scripts" if os.name == "nt" else "bin"
+            interpreter = "python.exe" if os.name == "nt" else "python"
+            cli = "apolo-knowledge.exe" if os.name == "nt" else "apolo-knowledge"
+            for path in (knowledge / ".venv" / bindir / interpreter, knowledge / ".venv" / bindir / cli, rag / ".venv" / bindir / interpreter):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+
+            seen_scp: list[list[str]] = []
+
+            def stop_on_scp(command, **kwargs):
+                seen_scp.append(command)
+                return type("Result", (), {"returncode": 1, "stdout": "", "stderr": "stop"})()
+
+            with patch("scripts.remote_pipeline.subprocess.run", side_effect=stop_on_scp), contextlib.redirect_stderr(io.StringIO()):
+                code = run(["--root", str(root), "--collector", "deb", "--feed", "/data/my feed.jsonl", "--run-id", "spaces-ok"])
+            self.assertEqual(code, 1)
+            self.assertIn("--", seen_scp[0])
+            self.assertIn("deb:/data/my feed.jsonl", seen_scp[0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -761,8 +761,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument(
         "--profile",
         required=True,
-        choices=sorted(load_manifest().get("profiles", {})),
-        help="Role profile to instantiate.",
+        help="Role profile to instantiate (validated against the selected manifest).",
     )
     p_init.add_argument(
         "--root",
